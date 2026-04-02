@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dynamic Formula Evaluator</title>
+    <style>
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        border: 1px solid #dddddd;
+        text-align: left;
+        padding: 8px;
+      }
+      th {
+        background-color: #f2f2f2;
+      }
+      .delete-btn {
+        cursor: pointer;
+        color: red;
+      }
+    </style>
+  </head>
+  <body onload="loadInitialData()">
+    <h2>Dynamic Formula Evaluator</h2>
+
+    <form id="calculator-form">
+      {% csrf_token %}
+      <table>
+        <thead>
+          <tr>
+            <th>1. Description</th>
+            <th>2. Value A (Numeric)</th>
+            <th>3. Value B (Numeric)</th>
+            <th>4. Formula (Expression)</th>
+            <th>5. Result (Auto-calculated)</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="table-body">
+          {% for calc in calculations %}
+            <tr>
+              <td>
+                <input type="text" name="description" value="{{ calc.description|default:'' }}" />
+              </td>
+              <td>
+                <input type="number" name="value_a" value="{{ calc.value_a|default:'' }}" oninput="calculateResult(this)" />
+              </td>
+              <td>
+                <input type="number" name="value_b" value="{{ calc.value_b|default:'' }}" oninput="calculateResult(this)" />
+              </td>
+              <td>
+                <input type="text" name="formula" value="{{ calc.formula|default:'' }}" oninput="calculateResult(this)" />
+              </td>
+              <td>
+                <input type="text" name="result" readonly />
+              </td>
+              <td>
+                <span class="delete-btn" onclick="deleteRow(this)">Delete</span>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td>
+                <input type="text" name="description" />
+              </td>
+              <td>
+                <input type="number" name="value_a" oninput="calculateResult(this)" />
+              </td>
+              <td>
+                <input type="number" name="value_b" oninput="calculateResult(this)" />
+              </td>
+              <td>
+                <input type="text" name="formula" oninput="calculateResult(this)" />
+              </td>
+              <td>
+                <input type="text" name="result" readonly />
+              </td>
+              <td>
+                <span class="delete-btn" onclick="deleteRow(this)">Delete</span>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </form>
+
+    <button onclick="addRow()">Add Row</button>
+    <button onclick="saveData()">Save</button>
+
+    <script>
+      function getCookie(name) {
+        let cookieValue = null
+        if (document.cookie && document.cookie !== '') {
+          const cookies = document.cookie.split(';')
+          for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim()
+            if (cookie.substring(0, name.length + 1) === name + '=') {
+              cookieValue = decodeURIComponent(cookie.substring(name.length + 1))
+              break
+            }
+          }
+        }
+        return cookieValue
+      }
+      const csrftoken = getCookie('csrftoken')
+      
+      function addRow() {
+        const tableBody = document.getElementById('table-body')
+        const newRow = document.createElement('tr')
+        newRow.innerHTML = `
+                      <td><input type="text" name="description"></td>
+                      <td><input type="number" name="value_a" oninput="calculateResult(this)"></td>
+                      <td><input type="number" name="value_b" oninput="calculateResult(this)"></td>
+                      <td><input type="text" name="formula" oninput="calculateResult(this)"></td>
+                      <td><input type="text" name="result" readonly></td>
+                      <td><span class="delete-btn" onclick="deleteRow(this)">Delete</span></td>
+                  `
+        tableBody.appendChild(newRow)
+      }
+      
+      function deleteRow(element) {
+        const row = element.parentElement.parentElement
+        row.remove()
+      }
+      
+      function calculateResult(element) {
+        const row = element.parentElement.parentElement
+        const valueA = parseFloat(row.querySelector('[name="value_a"]').value) || 0
+        const valueB = parseFloat(row.querySelector('[name="value_b"]').value) || 0
+        const formula = row.querySelector('[name="formula"]').value
+        const resultInput = row.querySelector('[name="result"]')
+      
+        if (formula) {
+          try {
+            // Using Function constructor for safer evaluation than eval()
+            const func = new Function('A', 'B', `return ${formula}`)
+            const result = func(valueA, valueB)
+            resultInput.value = result
+          } catch (e) {
+            resultInput.value = 'Error'
+          }
+        } else {
+          resultInput.value = ''
+        }
+      }
+      
+      function loadInitialData() {
+        document.querySelectorAll('#table-body tr').forEach((row) => {
+          const input = row.querySelector('[name="value_a"]')
+          if (input) {
+            calculateResult(input)
+          }
+        })
+      }
+      
+      function saveData() {
+        const rows = document.querySelectorAll('#table-body tr')
+        const data = []
+        rows.forEach((row) => {
+          const description = row.querySelector('[name="description"]').value
+          const value_a = row.querySelector('[name="value_a"]').value
+          const value_b = row.querySelector('[name="value_b"]').value
+          const formula = row.querySelector('[name="formula"]').value
+          data.push({ description, value_a, value_b, formula })
+        })
+      
+        fetch('', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': csrftoken
+          },
+          body: JSON.stringify(data)
+        })
+          .then((response) => response.json())
+          .then((data) => {
+            if (data.status === 'success') {
+              alert('Data saved successfully!')
+            }
+          })
+      }
+    </script>
+  </body>
+</html>
